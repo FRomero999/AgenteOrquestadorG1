@@ -49,6 +49,39 @@ public class HerramientasAlumno {
     }
 
     /**
+     * Modifica la nota de una asignatura de un alumno.
+     *
+     * @param nombre nombre del alumno
+     * @param asignatura asignatura de la nota que se quiere modificar
+     * @param valor nuevo valor de la nota en formato de texto
+     * @return respuesta en texto para el usuario
+     */
+    public String modificarNota(String nombre, String asignatura, String valor) {
+        if (nombre == null || nombre.isBlank()) {
+            return "Indica el nombre del alumno cuya nota quieres modificar.";
+        }
+        if (asignatura == null || asignatura.isBlank()) {
+            return "Indica la asignatura de la nota que quieres modificar.";
+        }
+        if (valor == null || valor.isBlank()) {
+            return "Indica el nuevo valor de la nota.";
+        }
+        Double nuevoValor;
+        try {
+            nuevoValor = Double.parseDouble(valor.trim().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return "El valor de la nota debe ser un número: " + valor;
+        }
+        try {
+            Alumno alumno = alumnoService.modificarNota(
+                    nombre.trim(), asignatura.trim(), nuevoValor);
+            return "Nota actualizada correctamente.\n" + formatearAlumnos(List.of(alumno));
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
+    }
+
+    /**
      * Convierte una lista de alumnos y sus notas en un texto legible.
      *
      * @param alumnos alumnos que se quieren mostrar

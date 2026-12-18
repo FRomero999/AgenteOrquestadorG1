@@ -111,6 +111,67 @@ public class AlumnoService {
     }
 
     /**
+     * Modifica la nota de una asignatura de un alumno dentro de una transacción.
+     *
+     * <p>El alumno debe coincidir con un único resultado y la asignatura debe existir
+     * entre sus notas. Al modificar la nota gestionada por Hibernate, el cambio se
+     * guarda al hacer commit sin necesidad de un método de actualización en el repositorio.</p>
+     *
+     * @param nombre nombre del alumno
+     * @param asignatura asignatura de la nota que se quiere modificar
+     * @param valor nuevo valor de la nota
+     * @return alumno con la nota ya modificada
+     * @throws IllegalArgumentException si el alumno no existe, es ambiguo o no tiene la asignatura
+     */
+    public Alumno modificarNota(String nombre, String asignatura, Double valor) {
+        Transaction transaction = SessionFactoryProvider.getSessionFactory()
+                .getCurrentSession()
+                .beginTransaction();
+        try {
+            List<Alumno> alumnos = repository.buscarPorNombre(nombre);
+            if (alumnos.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "No se encontró ningún alumno con el nombre: " + nombre);
+            }
+            if (alumnos.size() > 1) {
+                throw new IllegalArgumentException(
+                        "Hay varios alumnos que coinciden con el nombre: " + nombre
+                                + ". Indica un nombre más concreto.");
+            }
+            Alumno alumno = alumnos.get(0);
+            Nota nota = buscarNota(alumno, asignatura);
+            if (nota == null) {
+                throw new IllegalArgumentException(
+                        "El alumno " + alumno.getNombre()
+                                + " no tiene una nota en la asignatura: " + asignatura);
+            }
+            nota.setValor(valor);
+            transaction.commit();
+            return alumno;
+        } catch (RuntimeException e) {
+            transaction.rollback();
+            throw e;
+        }
+    }
+
+    /**
+     * Busca una nota del alumno por su asignatura sin distinguir mayúsculas.
+     *
+     * @param alumno alumno cuyas notas se quieren revisar
+     * @param asignatura asignatura que se quiere encontrar
+     * @return nota encontrada o {@code null} si el alumno no tiene esa asignatura
+     */
+    private Nota buscarNota(Alumno alumno, String asignatura) {
+        for (Nota nota : alumno.getNotas()) {
+            if (nota.getAsignatura() != null
+                    && nota.getAsignatura().equalsIgnoreCase(asignatura)) {
+                return nota;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Guarda alumnos de ejemplo si todavía no hay ningún alumno en la base de datos.
      */
     private void crearDatosEjemploSiHaceFalta() {

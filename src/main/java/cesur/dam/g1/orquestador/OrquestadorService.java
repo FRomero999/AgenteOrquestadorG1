@@ -22,6 +22,7 @@ public class OrquestadorService {
             Herramientas disponibles:
             - buscar_alumno: busca alumnos por nombre. Parámetros: {"nombre": "..."}.
             - listar_alumnos: lista todos los alumnos. Parámetros: {}.
+            - modificar_nota: modifica la nota de una asignatura de un alumno. Parámetros: {"nombre": "...", "asignatura": "...", "valor": "..."}.
             - ninguna: para peticiones que no traten sobre alumnos. Parámetros: {}.
 
             Ejemplos:
@@ -29,6 +30,8 @@ public class OrquestadorService {
             Respuesta: {"tool": "buscar_alumno", "parametros": {"nombre": "Samuel"}}
             Usuario: muéstrame todos los alumnos
             Respuesta: {"tool": "listar_alumnos", "parametros": {}}
+            Usuario: cambia la nota de Acceso a Datos de Samuel a 9
+            Respuesta: {"tool": "modificar_nota", "parametros": {"nombre": "Samuel", "asignatura": "Acceso a Datos", "valor": "9"}}
             Usuario: ¿qué tiempo hará mañana?
             Respuesta: {"tool": "ninguna", "parametros": {}}
             Usuario: busca a María
@@ -36,7 +39,7 @@ public class OrquestadorService {
             """;
 
     private static final String AYUDA_ALUMNOS =
-            "También puedo ayudarte con la gestión de los alumnos: buscar sus datos o listarlos.";
+            "También puedo ayudarte con la gestión de los alumnos: buscar sus datos, listarlos o modificar sus notas.";
 
     private final ChatModel modelo;
     private final HerramientasAlumno herramientas;
@@ -125,6 +128,7 @@ public class OrquestadorService {
         return switch (tool) {
             case "buscar_alumno" -> ejecutarBuscarAlumno(decision);
             case "listar_alumnos" -> herramientas.listarAlumnos();
+            case "modificar_nota" -> ejecutarModificarNota(decision);
             case "ninguna" -> modelo.chat(mensaje) + "\n\n" + AYUDA_ALUMNOS;
             default -> "No sé ejecutar la herramienta: " + tool;
         };
@@ -140,5 +144,22 @@ public class OrquestadorService {
         Map<String, String> parametros = decision.parametros();
         String nombre = parametros == null ? null : parametros.get("nombre");
         return herramientas.buscarAlumno(nombre);
+    }
+
+    /**
+     * Ejecuta la herramienta de modificación de una nota.
+     *
+     * @param decision decisión que contiene el alumno, la asignatura y el nuevo valor
+     * @return respuesta en texto para el usuario
+     */
+    private String ejecutarModificarNota(Decision decision) {
+        Map<String, String> parametros = decision.parametros();
+        if (parametros == null) {
+            parametros = Map.of();
+        }
+        return herramientas.modificarNota(
+                parametros.get("nombre"),
+                parametros.get("asignatura"),
+                parametros.get("valor"));
     }
 }
