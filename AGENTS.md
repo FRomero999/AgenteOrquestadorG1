@@ -11,14 +11,14 @@ Class demo app: a simple orchestrator agent in Java using LangChain4j with an LL
 
 ## LLM providers & config
 
-All three providers go through `langchain4j-open-ai` (`OpenAiChatModel`) using their OpenAI-compatible endpoints — no separate provider modules. `LlmProvider` is a pure contract: abstract getters `baseUrl()`, `apiKey()`, `modelo()` act like configuration attributes, plus a default `createChatModel()` that builds the model from them. Implementations `OllamaProvider`, `GroqProvider` and `OpenRouterProvider` receive those values via constructor (no static helpers in the interface). `LlmUtils.buildLlmProvider()` reads the env vars directly and selects the provider.
+All three providers go through `langchain4j-open-ai` (`OpenAiChatModel`) using their OpenAI-compatible endpoints — no separate provider modules. `LlmProvider` is a pure contract: abstract getters `baseUrl()`, `apiKey()`, `modelo()` act like configuration attributes, plus a default `createChatModel()` that builds the model from them. Implementations `OllamaProvider`, `GroqProvider` and `OpenRouterProvider` receive those values via constructor (no static helpers in the interface). `ChatMain.buildLlmProvider()` reads the env vars directly and selects the provider.
 
-- `PROVIDER=ollama|groq|openrouter` (default `ollama`).
-- Ollama: base URL `http://localhost:11434/v1`, model default `mistral:7b`, dummy key; needs Ollama running locally.
-- Groq: `TOKEN` required, model default `llama-3.3-70b-versatile`, base URL `https://api.groq.com/openai/v1`.
-- OpenRouter: `TOKEN` required, model default `openai/gpt-4o-mini`, base URL `https://openrouter.ai/api/v1`.
-- `MODEL` overrides the provider-specific model for any provider.
-- `ChatMain` runs a console loop with conversation memory: starts with a `SystemMessage`, keeps a `MessageWindowChatMemory` of 20 messages, adds each non-blank user line and the AI reply, prints the response, ignores blank lines and exits on `salir`. LLM chat and memory are complete; the orchestrator is still planned.
+- `LLM_PROVIDER=ollama|groq|openrouter` (default `ollama`).
+- Ollama: `OLLAMA_BASE_URL` (default `http://localhost:11434/v1`), `OLLAMA_MODEL` (default `mistral:7b`), dummy key; needs Ollama running locally.
+- Groq: `TOKEN` required, `GROQ_MODEL` (default `llama-3.3-70b-versatile`), base URL `https://api.groq.com/openai/v1`.
+- OpenRouter: `OPENROUTER_API_KEY` required, `OPENROUTER_MODEL` (default `openai/gpt-4o-mini`), base URL `https://openrouter.ai/api/v1`.
+- `LLM_MODEL` overrides the provider-specific model for any provider.
+- `ChatMain` runs a console loop: sends each non-blank line with `model.chat(...)`, prints the response, ignores blank lines and exits on `salir`. Phase 2 (LLM chat) is complete; the orchestrator is still planned.
 
 ## Persistence & domain (planned: Hibernate ORM + local MySQL)
 
@@ -32,8 +32,8 @@ All three providers go through `langchain4j-open-ai` (`OpenAiChatModel`) using t
 
 ## Architecture
 
-- Implemented: `ChatMain` -> `LlmUtils.buildLlmProvider()` -> `provider.createChatModel()` plus `LlmUtils.crearMemoria()` (`MessageWindowChatMemory` with initial `SystemMessage`) -> console chat loop.
-- Planned: `ChatMain` -> `LlmUtils.buildLlmProvider()` -> `provider.createChatModel()` -> `OrchestratorAgent.run(task)`.
+- Implemented: `ChatMain` -> `buildLlmProvider()` -> `provider.createChatModel()` -> console chat loop.
+- Planned: `ChatMain` -> `buildLlmProvider()` -> `provider.createChatModel()` -> `OrchestratorAgent.run(task)`.
 - Persistence layer: `AlumnoService` (transactions only: begin/commit/rollback) -> `AlumnoRepository`/`HibernateAlumnoRepository` (thread-bound `getCurrentSession()`) -> Hibernate API -> local MySQL database `ad`; entities `Alumno` and `Nota` live in `cesur.dam.g1.model`.
 - `OrchestratorAgent` demonstrates orchestration in plain Java, not LangChain4j AI Services: one shared `ChatModel` plays three roles via `SystemMessage` + `UserMessage` calls — planner (numbered steps, parsed, capped at 5), worker (once per step with prior results), synthesizer (final answer).
 - Prompts and console output are in Spanish (classroom audience); keep them short and readable since the code is teaching material.
