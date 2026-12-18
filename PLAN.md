@@ -76,6 +76,20 @@ src/main/resources/hibernate.cfg.xml
 - "muéstrame todos" ejecuta `listar_alumnos`.
 - "¿qué tiempo hará?" devuelve un aviso de que solo se atienden consultas sobre alumnos.
 
+## Fase 4: memoria del chat y mensaje de sistema
+
+1. Añadir la dependencia `langchain4j` al `pom.xml` para usar `ChatMemory`.
+2. En `ChatMain`, crear una `MessageWindowChatMemory` con `withMaxMessages(20)` y añadir al inicio un `SystemMessage` con el rol del asistente.
+3. En cada turno: añadir el `UserMessage` a la memoria, llamar a `modelo.chat(memoria.messages())`, añadir el `AiMessage` a la memoria e imprimir su texto.
+4. Mantener el bucle actual: ignorar líneas vacías y salir con `salir`.
+5. Documentar con Javadoc la memoria y el mensaje de sistema.
+
+**Listo cuando:**
+
+- El chat recuerda datos de turnos anteriores (por ejemplo, el nombre indicado antes).
+- El modelo sigue la instrucción del mensaje de sistema al inicio.
+- `salir` termina y las líneas vacías se ignoran.
+
 ## Al terminar cada fase
 
 Comprobar que compila (`mvn compile`) y ejecutar la clase principal de esa fase.
