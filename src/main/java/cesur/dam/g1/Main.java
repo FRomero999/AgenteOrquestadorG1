@@ -23,11 +23,15 @@ public class Main {
         AlumnoService service = new AlumnoService(repository);
 
         System.out.println("=== ALUMNOS ===");
-        mostrarAlumnos(service.listarTodos());
+        mostrarAlumnos(service.listarAlumnos());
 
         System.out.println();
         System.out.println("=== BÚSQUEDA: Samuel ===");
-        mostrarAlumnos(service.buscarPorNombre("Samuel"));
+        mostrarAlumnos(service.buscarAlumnos("Samuel"));
+
+        System.out.println();
+        System.out.println("=== BÚSQUEDA: sam ===");
+        mostrarAlumnos(service.buscarAlumnos("sam"));
 
         SessionFactoryProvider.shutdown();
     }

@@ -5,6 +5,7 @@ import cesur.dam.g1.model.Alumno;
 import org.hibernate.Session;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Implementación de AlumnoRepository usando la API de Hibernate.
@@ -34,16 +35,18 @@ public class HibernateAlumnoRepository implements AlumnoRepository {
     }
 
     /**
-     * Busca alumnos por su nombre en la base de datos.
+     * Busca alumnos cuyo nombre contenga el texto indicado, sin distinguir mayúsculas.
      *
-     * @param nombre nombre que se quiere buscar
-     * @return lista de alumnos que coinciden con el nombre
+     * @param nombre texto que se quiere buscar dentro del nombre
+     * @return lista de alumnos que coinciden con el texto
      */
     @Override
     public List<Alumno> buscarPorNombre(String nombre) {
         Session session = SessionFactoryProvider.getSessionFactory().getCurrentSession();
-        return session.createQuery("from Alumno where nombre = :nombre", Alumno.class)
-                .setParameter("nombre", nombre)
+        String patron = "%" + nombre.trim().toLowerCase(Locale.ROOT) + "%";
+        return session.createQuery(
+                        "from Alumno where lower(nombre) like :nombre", Alumno.class)
+                .setParameter("nombre", patron)
                 .getResultList();
     }
 }

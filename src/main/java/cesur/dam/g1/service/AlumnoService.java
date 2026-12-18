@@ -51,11 +51,11 @@ public class AlumnoService {
     }
 
     /**
-     * Guarda un alumno dentro de una transacción.
+     * Registra un alumno dentro de una transacción.
      *
      * @param alumno alumno que se quiere guardar
      */
-    public void guardar(Alumno alumno) {
+    public void registrar(Alumno alumno) {
         Transaction transaction = SessionFactoryProvider.getSessionFactory()
                 .getCurrentSession()
                 .beginTransaction();
@@ -69,11 +69,11 @@ public class AlumnoService {
     }
 
     /**
-     * Devuelve todos los alumnos.
+     * Devuelve todos los alumnos dentro de una transacción.
      *
      * @return lista de alumnos
      */
-    public List<Alumno> listarTodos() {
+    public List<Alumno> listarAlumnos() {
         Transaction transaction = SessionFactoryProvider.getSessionFactory()
                 .getCurrentSession()
                 .beginTransaction();
@@ -90,10 +90,13 @@ public class AlumnoService {
     /**
      * Busca alumnos por su nombre dentro de una transacción.
      *
+     * <p>La búsqueda no distingue mayúsculas de minúsculas y devuelve los alumnos cuyo
+     * nombre contiene el texto indicado.</p>
+     *
      * @param nombre nombre que se quiere buscar
      * @return lista de alumnos que coinciden con el nombre
      */
-    public List<Alumno> buscarPorNombre(String nombre) {
+    public List<Alumno> buscarAlumnos(String nombre) {
         Transaction transaction = SessionFactoryProvider.getSessionFactory()
                 .getCurrentSession()
                 .beginTransaction();
