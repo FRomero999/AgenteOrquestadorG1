@@ -1,82 +1,81 @@
-# Plan: Persistence layer (Hibernate API + local MySQL, no LLM changes)
+# Plan: agente orquestador en Java con LangChain4j
 
-## Assumptions to confirm
+## Objetivo
 
-- Hardcoded `DB_URL = "jdbc:mysql://localhost:3306/ad"` (no query params).
-- Use `hibernate.hbm2ddl.auto=update` so tables are auto-created in existing database `ad`.
-- `buscarPorNombre` uses exact match on `nombre`; might switch to case-insensitive `like` for the demo.
-- Versions already in local `.m2`: `hibernate-core 7.4.16.Final`, `mysql-connector-j 9.5.0`.
+Aplicación Java de consola, con fines didácticos, que recibe mensajes en lenguaje natural, detecta la intención con un LLM y ejecuta una tool contra una base de datos de alumnos.
 
-## 1. Dependencies — `pom.xml`
+El LLM solo decide: responde con un JSON `{"tool": "...", "parametros": {...}}`. Quien ejecuta la tool es el código Java.
 
-Add:
+## Reglas
 
-- `org.hibernate.orm:hibernate-core:7.4.16.Final`
-- `com.mysql:mysql-connector-j:9.5.0`
-- `org.projectlombok:lombok:1.18.48` (also configure `maven-compiler-plugin` `annotationProcessorPaths` for Lombok)
+- Código sencillo y legible, pensado para explicarse en clase.
+- Sin optimizaciones, sin frameworks extra (no Spring), sin sobreingeniería.
+- Comentarios breves donde ayuden a entender.
+- Cada fase debe compilar y poder ejecutarse antes de pasar a la siguiente.
 
-Leave existing LangChain4j dependencies untouched; add no LLM code. Use Lombok for boilerplate (getters/setters/constructors) where it keeps classes simple; still add Javadoc on classes and manually written methods.
+## Stack
 
-## 2. Entities — `cesur.dam.g1.model`
+- Java 17+ y Maven
+- Hibernate 6 (`hibernate-core`) con `hibernate.cfg.xml` y H2 en modo fichero (`./data/alumnos`)
+- LangChain4j 1.x (usar `langchain4j-bom`) con `langchain4j-ollama` y `langchain4j-open-ai`
+- Jackson para parsear el JSON
+- Groq se usa a través de `OpenAiChatModel` con `baseUrl` `https://api.groq.com/openai/v1` y la API key en la variable de entorno `GROQ_API_KEY`
 
-All classes/methods with concise Spanish Javadoc.
+## Estructura
 
-- `Alumno`: `@Entity`, `Long id` (`@Id`, `@GeneratedValue(IDENTITY)`), `String nombre`, `String clase`, `String email`, `List<Nota> notas` with `@OneToMany(mappedBy = "alumno", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)` so `Nota`s are readable after the session closes.
-- `Nota`: `@Entity`, `Long id`, `String asignatura`, `Double valor`, `Alumno alumno` with `@ManyToOne`.
-- Use Lombok (`@Getter`, `@Setter`, `@NoArgsConstructor`; manual convenience constructor or `@AllArgsConstructor` if useful) to avoid boilerplate; optional simple `addNota` helper keeping both sides in sync.
+```
+src/main/java/es/clase/agente/
+  model/Alumno.java
+  model/Nota.java
+  repository/AlumnoRepository.java
+  service/AlumnoService.java
+  DatosPrueba.java
+  Main.java
+  llm/LlmFactory.java
+  ChatMain.java
+  orquestador/Decision.java
+  orquestador/OrquestadorService.java
+src/main/resources/hibernate.cfg.xml
+```
 
-## 3. Hibernate setup — `cesur.dam.g1.SessionFactoryProvider`
+## Fase 1: capa de datos (sin LLM)
 
-- Build one static `SessionFactory` using Hibernate `Configuration`:
-  - `addAnnotatedClass(Alumno.class)`, `addAnnotatedClass(Nota.class)`
-  - driver `com.mysql.cj.jdbc.Driver`
-  - hardcoded `DB_URL`
-  - `DB_USER` and `DB_PASSWORD` from `System.getenv` (missing password treated as empty string; clear error if user missing)
-  - `hibernate.hbm2ddl.auto=update`
-  - `hibernate.current_session_context_class=thread` so `getCurrentSession()` uses the session bound to the current thread
-- Expose `getSessionFactory()` and `shutdown()`.
+1. Crear el `pom.xml` con las dependencias.
+2. Entidades `Alumno` (id, nombre, apellidos, curso) y `Nota` (id, asignatura, valor), relación 1 a N: `@OneToMany(mappedBy = "alumno", cascade = ALL)` en `Alumno` y `@ManyToOne` en `Nota`. Incluir un método `anadirNota` que mantenga ambos lados sincronizados y un `toString` que muestre las notas.
+3. `hibernate.cfg.xml` con H2 en fichero, `hbm2ddl.auto=update` y las dos entidades mapeadas.
+4. `AlumnoRepository` con solo tres métodos: `guardar`, `listarTodos` y `buscarPorNombre` (nombre o apellidos, sin distinguir mayúsculas). Usar `left join fetch a.notas` para evitar `LazyInitializationException`.
+5. `AlumnoService` que delega en el repositorio: `registrar`, `listarAlumnos`, `buscarAlumnos`.
+6. `DatosPrueba.cargar(servicio)`: 4 alumnos con 2 o 3 notas cada uno (incluir dos llamados "Ana"). No inserta nada si ya hay datos.
+7. `Main` que carga los datos e imprime todos los alumnos y la búsqueda de "ana".
 
-## 4. Repository — interface `cesur.dam.g1.repository.AlumnoRepository`
+**Listo cuando:** `Main` muestra los 4 alumnos con sus notas, la búsqueda "ana" devuelve 2 y una segunda ejecución no duplica datos.
 
-Define `AlumnoRepository` as an interface with only the required methods:
+## Fase 2: chat con LangChain4j (sin base de datos)
 
-- `void guardar(Alumno alumno)`
-- `List<Alumno> listarTodos()`
-- `List<Alumno> buscarPorNombre(String nombre)`
+1. `LlmFactory` con `ollama()` (`http://localhost:11434`, modelo `llama3.1`) y `groq()` (modelo `llama-3.3-70b-versatile`). Ambos devuelven `ChatModel` con `temperature(0.0)`.
+2. `ChatMain` con un bucle por consola: lee una línea, la envía con `model.chat(...)` e imprime la respuesta. Termina con `salir` e ignora líneas vacías.
 
-Implement it in `cesur.dam.g1.repository.HibernateAlumnoRepository`; each method obtains the thread-bound session with `SessionFactoryProvider.getSessionFactory().getCurrentSession()` and runs only simple Hibernate operations — no session lifecycle or transactions here:
+**Listo cuando:** se puede conversar con el modelo y cambiar de Ollama a Groq modificando una sola línea.
 
-- `guardar` — `session.persist(alumno)` (cascade saves `Nota`s).
-- `listarTodos` — `session.createQuery("from Alumno", Alumno.class).getResultList()`.
-- `buscarPorNombre` — HQL with named parameter.
+## Fase 3: servicio orquestador
 
-## 5. Service — `cesur.dam.g1.service.AlumnoService`
+1. `record Decision(String tool, Map<String, String> parametros)`.
+2. `OrquestadorService` con constructor `(ChatModel, AlumnoService)` y un único método público `String procesar(String mensaje)`.
+3. Prompt del sistema (text block) con tres partes: rol y regla de "responder solo con JSON", catálogo de tools y 4 ejemplos.
+   - `buscar_alumno` con el parámetro `nombre`
+   - `listar_alumnos` sin parámetros
+   - `ninguna` para peticiones no relacionadas con alumnos
+4. `detectarIntencion`: llama al modelo con `SystemMessage` y `UserMessage`, extrae el JSON entre la primera `{` y la última `}`, y lo convierte en `Decision` con Jackson. Si falla, lanza una excepción con la respuesta original del modelo.
+5. `ejecutar`: un `switch` sobre `decision.tool()` que llama a `AlumnoService`, con un `default` para tools desconocidas.
+6. `procesar` imprime la decisión (`[decisión] ...`) y devuelve el resultado de `ejecutar`.
+7. Modificar `ChatMain` para crear `SessionFactory`, servicios y datos de prueba, y llamar a `orquestador.procesar(entrada)` en lugar de al modelo directamente.
 
-- Constructor receives the `AlumnoRepository` interface (explicit constructor with Javadoc, assigning a `final AlumnoRepository` field) and seeds sample data if there are no alumnos yet.
-- Owns transaction boundaries for every operation only: begin transaction on the thread-bound session, call repository, commit; rollback on error. It does not open/close sessions or run Hibernate queries itself.
-- Constructor seeding runs in a transaction: if `listarTodos()` returns empty, save sample `Alumno`s with `Nota`s via repository `guardar`, then commit.
-  - Sample: the class list of 23 students in `1º DAM`, each with 2 subject grades.
-- `listarTodos()` only returns the repository list inside a transaction.
-- `guardar(Alumno alumno)` delegates to repository inside a transaction.
-- `buscarPorNombre(String nombre)` delegates to repository inside a transaction.
+**Listo cuando:**
 
-## 6. Test in `Main`
+- "dame los datos de Ana" ejecuta `buscar_alumno`.
+- "muéstrame todos" ejecuta `listar_alumnos`.
+- "¿qué tiempo hará?" devuelve un aviso de que solo se atienden consultas sobre alumnos.
 
-Keep flexible `static void main(String[] args)`; Javadoc class/method. No LLM code:
+## Al terminar cada fase
 
-1. Create `AlumnoRepository repository = new HibernateAlumnoRepository()` and `AlumnoService service = new AlumnoService(repository)`.
-2. Call `listarTodos()` and print every student with id, name, class, email and notes (service constructor seeds data via `guardar` on first run).
-3. Call `buscarPorNombre("Ana")` and print matches.
-4. Call `SessionFactoryProvider.shutdown()`.
-
-This exercises `guardar` (on seeding), `listarTodos`, and `buscarPorNombre`.
-
-## 7. Optional doc sync
-
-Update `AGENTS.md` “Current state” after implementation to reflect that persistence exists while LLM is still pending.
-
-## Verification
-
-- User runs `Main` in IntelliJ with `DB_USER`/`DB_PASSWORD` set and MySQL running with database `ad`.
-- Expected: tables created/updated, seed rows inserted once, list and search output shown.
-- Do not run Maven compile/tests automatically, per `AGENTS.md`.
+Comprobar que compila (`mvn compile`) y ejecutar la clase principal de esa fase.
